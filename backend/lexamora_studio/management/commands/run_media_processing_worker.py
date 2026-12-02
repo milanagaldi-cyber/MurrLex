@@ -1,3 +1,5 @@
+import logging
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -15,8 +17,11 @@ class Command(BaseCommand):
         parser.add_argument("--concurrency", type=int, default=2)
         parser.add_argument("--poll-interval", type=float, default=1.0)
         parser.add_argument("--once", action="store_true")
+        parser.add_argument("--trend-library", action="store_true", help="Run the staging TikTok library queue alongside asset processing.")
 
     def handle(self, *args, **options):
+        if options["trend_library"] and not options["once"]:
+            threading.Thread(target=self._trend_loop, name="trend-library", daemon=True).start()
         concurrency = max(1, min(options["concurrency"], 4))
         poll_interval = max(0.2, options["poll_interval"])
         Asset.all_objects.filter(processing_status=Asset.ProcessingStatus.PROCESSING).update(
@@ -58,3 +63,24 @@ class Command(BaseCommand):
             id=asset_id, processing_status=Asset.ProcessingStatus.QUEUED,
         ).update(processing_status=Asset.ProcessingStatus.PROCESSING)
         return asset_id if claimed else None
+
+
+    @staticmethod
+    def _trend_loop():
+        from lexamora_studio.trend_download import process_next
+        from lexamora_studio.trend_library import seed_pilot
+
+        log = logging.getLogger(__name__)
+        seeded = False
+        while True:
+            try:
+                if not seeded:
+                    total, existing = seed_pilot()
+                    log.info("Trend video pilot: %s source rows, %s already present", total, existing)
+                    seeded = True
+                busy = process_next()
+                time.sleep(2 if busy else 10)
+            except Exception:
+                log.exception("Trend library worker could not finish this cycle")
+                close_old_connections()
+                time.sleep(30)

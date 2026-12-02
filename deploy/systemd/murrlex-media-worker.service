@@ -8,7 +8,7 @@ User=root
 Group=root
 WorkingDirectory=/opt/MurrLex/backend
 EnvironmentFile=/opt/MurrLex/.env
-ExecStart=/opt/MurrLex/backend/.venv/bin/python manage.py run_media_processing_worker --concurrency 1 --poll-interval 1
+ExecStart=/opt/MurrLex/backend/.venv/bin/python manage.py run_media_processing_worker --concurrency 1 --poll-interval 1 --trend-library
 Restart=always
 RestartSec=5
 

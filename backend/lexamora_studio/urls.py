@@ -1,10 +1,15 @@
 from django.urls import path
 
-from . import views
+from . import trend_views, views
 
 app_name = "studio"
 
 urlpatterns = [
+    path("trend-library/", trend_views.library, name="trend_library"),
+    path("trend-library/import/", trend_views.upload, name="trend_upload"),
+    path("trend-library/retry/", trend_views.retry, name="trend_retry"),
+    path("trend-library/archive/", trend_views.archive, name="trend_archive"),
+    path("trend-library/video/<str:video_id>/", trend_views.media, name="trend_media"),
     path("preferences/speech/", views.speech_preferences, name="speech_preferences"),
     path("preferences/ai-toggle/", views.ai_usage_toggle, name="ai_usage_toggle"),
     path("", views.dashboard, name="dashboard"),

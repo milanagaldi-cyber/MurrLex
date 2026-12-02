@@ -1,0 +1,56 @@
+{% extends "studio/base.html" %}
+{% block title %}Trend video library | Lexamora Studio{% endblock %}
+{% block extra_head %}
+<style>
+.trend-toolbar,.trend-upload{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:.9rem 0}
+.trend-table{width:100%;border-collapse:collapse}.trend-table td,.trend-table th{text-align:left;padding:.6rem;border-bottom:1px solid var(--line);vertical-align:middle}
+.trend-table input[type=checkbox],.trend-toolbar input[type=checkbox]{width:1.2rem;height:1.2rem}.trend-table small{display:block;color:var(--muted);max-width:65ch;overflow-wrap:anywhere}
+.trend-table .count{font-variant-numeric:tabular-nums}.trend-scroll{overflow:auto}.trend-count{color:var(--muted)}
+.trend-player{background:var(--panel);color:var(--ink);border:1px solid var(--line);max-width:95vw}.trend-player video{display:block;max-height:70vh;max-width:80vw;margin:.6rem auto;width:25rem}
+@media(max-width:640px){.trend-table td,.trend-table th{padding:.35rem}.trend-table .stat{display:none}.trend-table small{max-width:24ch}.trend-table{font-size:.9rem}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="toolbar"><h1>Trend video library</h1><a class="button secondary" href="{% url 'studio:trend_library' %}">Refresh status</a></div>
+<form class="trend-upload" method="post" enctype="multipart/form-data" action="{% url 'studio:trend_upload' %}">{% csrf_token %}
+<label for="trend-xlsx">TikTok links (.xlsx)</label><input id="trend-xlsx" name="workbook" type="file" accept=".xlsx" required><button>Import and queue</button></form>
+{% if clips %}
+<form method="post" id="clip-form" action="{% url 'studio:trend_archive' %}">{% csrf_token %}
+<div class="trend-toolbar"><label><input id="select-ready" type="checkbox"> Select all ready</label>
+<button id="zip-selected" disabled>Download selected ZIP</button><button class="secondary" id="retry-selected" formaction="{% url 'studio:trend_retry' %}" disabled>Retry selected failures</button>
+<span class="trend-count" aria-live="polite" id="selection-count"></span></div>
+<div class="trend-scroll"><table class="trend-table"><thead><tr><th scope="col">Select</th><th scope="col">Video</th><th scope="col" class="stat">Views</th><th scope="col">Status</th><th scope="col">File</th></tr></thead><tbody>
+{% for clip in clips %}<tr><td><input type="checkbox" name="clips" value="{{ clip.pk }}" aria-label="Select {{ clip.author }} {{ clip.pk }}" data-state="{{ clip.status }}" {% if clip.status != 'ready' and clip.status != 'failed' %}disabled{% endif %}></td>
+<td><a href="https://www.tiktok.com/@{{ clip.author }}/video/{{ clip.pk }}" target="_blank" rel="noopener noreferrer">@{{ clip.author }}</a><small>{{ clip.caption|truncatechars:105 }}</small></td>
+<td class="stat count">{{ clip.metrics.views|default_if_none:"" }}</td><td>{{ clip.get_status_display }}{% if clip.error %}<small>{{ clip.error }}</small>{% endif %}</td>
+<td>{% if clip.status == 'ready' %}<a class="play-clip" href="{% url 'studio:trend_media' clip.pk %}" data-name="@{{ clip.author }}">Preview</a> · <a href="{% url 'studio:trend_media' clip.pk %}?download=1">MP4</a>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></form>
+{% else %}<p class="empty">Import an Excel workbook to add the first videos.</p>{% endif %}
+<dialog class="trend-player" id="preview-dialog" aria-labelledby="preview-title"><h2 id="preview-title">Video preview</h2><video controls playsinline preload="none"></video><form method="dialog"><button>Close</button></form></dialog>
+{% endblock %}
+{% block extra_script %}
+<script>
+(() => {
+  const form=document.querySelector('#clip-form');
+  if(!form) return;
+  const all=document.querySelector('#select-ready');
+  const boxes=[...form.querySelectorAll('input[name="clips"]')];
+  const ready=boxes.filter(b=>b.dataset.state==='ready');
+  function update(){
+    const checked=boxes.filter(b=>b.checked);
+    const n=checked.filter(b=>b.dataset.state==='ready').length;
+    all.disabled=!ready.length; all.checked=!!ready.length&&ready.length===n; all.indeterminate=n>0&&n<ready.length;
+    document.querySelector('#zip-selected').disabled=!n||n!==checked.length;
+    document.querySelector('#retry-selected').disabled=!checked.length||n>0;
+    document.querySelector('#selection-count').textContent=ready.length+' of '+boxes.length+' ready · '+checked.length+' selected';
+  }
+  all.addEventListener('change',()=>{for(const box of boxes) box.checked=box.dataset.state==='ready'&&all.checked;update()});
+  form.addEventListener('change',update);update();
+  const dialog=document.querySelector('#preview-dialog'), video=dialog.querySelector('video');
+  form.addEventListener('click',event=>{const link=event.target.closest('.play-clip');if(!link||!dialog.showModal)return;
+    event.preventDefault();document.querySelector('#preview-title').textContent=link.dataset.name;video.src=link.href;dialog.showModal();video.play().catch(()=>{});
+  });
+  dialog.addEventListener('close',()=>{video.pause();video.removeAttribute('src');video.load()});
+})();
+</script>
+{% endblock %}

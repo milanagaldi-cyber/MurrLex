@@ -1107,3 +1107,18 @@ class DocxImport(models.Model):
 
     class Meta:
         ordering = ["-created_at", "id"]
+
+
+
+class TrendVideo(models.Model):
+    video_id = models.CharField(max_length=21, primary_key=True)
+    id_order = models.DateTimeField(auto_now_add=True, db_index=True)
+    author = models.CharField(max_length=32)
+    caption = models.TextField(blank=True)
+    metrics = models.JSONField(default=dict)
+    status = models.CharField(max_length=10, db_index=True, default="queued", choices=[
+        ("queued", "Queued"), ("working", "Downloading"), ("ready", "Ready"), ("failed", "Failed")])
+    started = models.DateTimeField(null=True)
+    claim = models.CharField(max_length=32, blank=True)
+    error = models.CharField(max_length=180, blank=True)
+    file = models.FileField(storage=private_storage, blank=True, upload_to="trend-library/")
