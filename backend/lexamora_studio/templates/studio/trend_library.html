@@ -7,7 +7,11 @@
 .trend-table{width:100%;border-collapse:collapse}.trend-table td,.trend-table th{text-align:left;padding:.6rem;border-bottom:1px solid var(--line);vertical-align:middle}
 .trend-table input[type=checkbox],.trend-toolbar input[type=checkbox]{width:1.2rem;height:1.2rem}.trend-table small{display:block;color:var(--muted);max-width:65ch;overflow-wrap:anywhere}
 .trend-table .count{font-variant-numeric:tabular-nums}.trend-scroll{overflow:auto}.trend-count{color:var(--muted)}
-.trend-player{background:var(--panel);color:var(--ink);border:1px solid var(--line);max-width:95vw}.trend-player video{display:block;max-height:70vh;max-width:80vw;margin:.6rem auto;width:25rem}
+.trend-player{background:var(--panel);color:var(--ink);border:1px solid var(--line);max-width:95vw;max-height:calc(100dvh - 1rem)}
+.trend-player-heading{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:1rem;background:var(--panel)}
+.trend-player-heading h2{margin:0;min-width:0;overflow-wrap:anywhere}
+.trend-player .trend-player-heading .trend-preview-dismiss{position:static!important;flex:none;min-width:44px;min-height:44px}
+.trend-player video{display:block;max-height:70vh;max-width:80vw;margin:.6rem auto;width:25rem}
 @media(max-width:640px){.trend-table td,.trend-table th{padding:.35rem}.trend-table .stat{display:none}.trend-table small{max-width:24ch}.trend-table{font-size:.9rem}}
 </style>
 {% endblock %}
@@ -42,7 +46,13 @@
 {% if clip.status == 'ready' or clip.status == 'del_error' %}<button class="secondary" type="submit" form="delete-one-file" name="clip" value="{{ clip.pk }}">Delete file</button>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div></form>
 {% else %}<p class="empty">Import an Excel workbook to add the first videos.</p>{% endif %}
-<dialog class="trend-player" id="preview-dialog" aria-labelledby="preview-title"><h2 id="preview-title">Video preview</h2><video controls playsinline preload="none"></video><form method="dialog"><button>Close</button></form></dialog>
+<dialog class="trend-player" id="preview-dialog" aria-labelledby="preview-title">
+  <div class="trend-player-heading">
+    <h2 id="preview-title">Video preview</h2>
+    <button type="button" class="secondary trend-preview-dismiss" data-dialog-close aria-label="Close preview" autofocus><span aria-hidden="true">&times;</span> Close</button>
+  </div>
+  <video controls playsinline preload="none"></video>
+</dialog>
 {% endblock %}
 {% block extra_script %}
 <script>
