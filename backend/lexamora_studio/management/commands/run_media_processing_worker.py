@@ -68,6 +68,7 @@ class Command(BaseCommand):
     @staticmethod
     def _trend_loop():
         from lexamora_studio.trend_download import process_next
+        from lexamora_studio.trend_files import purge_pending
         from lexamora_studio.trend_library import seed_pilot
 
         log = logging.getLogger(__name__)
@@ -78,6 +79,7 @@ class Command(BaseCommand):
                     total, existing = seed_pilot()
                     log.info("Trend video pilot: %s source rows, %s already present", total, existing)
                     seeded = True
+                purge_pending()
                 process_next()
                 time.sleep(10)
             except Exception:

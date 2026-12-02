@@ -1,5 +1,6 @@
 """Shared, persistent rate limit for the TikTok download queue."""
 import uuid
+from collections import Counter
 from datetime import datetime, timedelta, timezone as utc_timezone
 from zoneinfo import ZoneInfo
 
@@ -9,10 +10,10 @@ from django.utils import timezone
 
 from .models import TrendDownloadSchedule, TrendVideo
 
-LIMIT = 50
+LIMIT = 200
 WINDOW = timedelta(days=1)
-# Five different gaps total 144 minutes, or ten cycles per day.
-GAPS_MINUTES = (24, 30, 36, 26, 28)
+# Five gaps total 36 minutes, or forty cycles per day.
+GAPS_MINUTES = (6, 8, 5, 10, 7)
 LEGACY_TRANSIENT_ERRORS = (
     "The provider or media conversion could not deliver a playable MP4.",
     "Time limit reached.",
@@ -28,10 +29,38 @@ def _due_after(starts, sequence):
     return due
 
 
+def _upgrade_window(state, now):
+    # Keep manual/provider cooldowns; replace only the precise timestamp generated
+    # by the old pacing rule. Merge the remaining legacy pilot starts with retries.
+    old = state.starts
+    due = state.next_start
+    if old:
+        old_gaps = (24, 30, 36, 26, 28)
+        regular = datetime.fromtimestamp(old[-1], tz=utc_timezone.utc) + timedelta(
+            minutes=old_gaps[(state.sequence - 1) % len(old_gaps)])
+        if len(old) >= 50:
+            regular = max(regular, datetime.fromtimestamp(old[-50], tz=utc_timezone.utc) + WINDOW)
+        if due == regular:
+            due = None
+    cutoff = now - WINDOW
+    persisted = Counter(stamp for stamp in old if stamp > cutoff.timestamp())
+    clips = TrendVideo.objects.filter(started__gt=cutoff).values_list("started", flat=True)
+    observed = Counter(start.timestamp() for start in clips)
+    starts = sorted((persisted | observed).elements())[-LIMIT:]
+    if starts:
+        paced = _due_after(starts, state.sequence)
+        due = max(due, paced) if due else paced
+    TrendDownloadSchedule.objects.filter(
+        pk=state.pk, window_limit=state.window_limit, sequence=state.sequence, next_start=state.next_start,
+    ).update(window_limit=LIMIT, starts=starts, next_start=due)
+    state.refresh_from_db()
+    return state
+
+
 def _state(now):
     state = TrendDownloadSchedule.objects.filter(pk=1).first()
     if state is not None:
-        return state
+        return state if state.window_limit == LIMIT else _upgrade_window(state, now)
     # First boot after upgrading: adopt recorded starts from the old worker.
     # Do this here, after the old systemd process stops, rather than at migration time.
     latest = TrendVideo.objects.filter(started__gt=now - WINDOW).order_by("-started")
@@ -39,7 +68,7 @@ def _state(now):
     with transaction.atomic():
         state, created = TrendDownloadSchedule.objects.get_or_create(
             pk=1, defaults={
-                "starts": starts, "sequence": len(starts),
+                "starts": starts, "sequence": len(starts), "window_limit": LIMIT,
                 "next_start": _due_after(starts, len(starts)) if starts else None,
             },
         )

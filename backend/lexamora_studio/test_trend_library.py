@@ -47,7 +47,7 @@ class TrendLibraryTests(TestCase):
             datafile=Path(tmp)/"media.mp4"
             datafile.write_bytes(content)
             storage=TrendVideo._meta.get_field("file").storage
-            with patch.object(storage, "path", return_value=str(datafile)), patch(
+            with self.settings(STUDIO_PRIVATE_MEDIA_ROOT=tmp), patch.object(storage, "path", return_value=str(datafile)), patch(
                     "lexamora_studio.trend_download.fetch_clip",return_value="trend-library/example.mp4"):
                 self.assertTrue(process_next())
                 self.assertFalse(process_next())

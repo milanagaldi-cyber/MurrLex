@@ -82,7 +82,13 @@ def fetch_clip(clip, token):
     root.mkdir(exist_ok=True, parents=True)
     if shutil.disk_usage(root).free < 2 * 1024**3:
         raise ValueError("Server storage is low.")
-    if sum(f.stat().st_size for f in root.glob("*.mp4")) >= 10 * 1024**3 - MAX_FILE:
+    used = 0
+    for stored in root.glob("*.mp4"):
+        try:
+            used += stored.stat().st_size
+        except FileNotFoundError:
+            continue  # Staff may remove an existing clip during this scan.
+    if used >= 10 * 1024**3 - MAX_FILE:
         raise ValueError("Library storage limit reached.")
     with tempfile.TemporaryDirectory(prefix="studio-trend-") as tmp:
         directory = Path(tmp)
@@ -137,7 +143,7 @@ def process_next():
                     pause_until(exc.until)
                 owned.update(status="failed", error=reason, claim="")
         else:
-            if not owned.update(status="ready", file=filename, error="", claim=""):
+            if not owned.update(status="ready", file=filename, downloaded_at=timezone.now(), error="", claim=""):
                 (Path(settings.STUDIO_PRIVATE_MEDIA_ROOT) / filename).unlink(missing_ok=True)
         return True
     finally:

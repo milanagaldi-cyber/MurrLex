@@ -1,0 +1,19 @@
+{% extends "studio/base.html" %}
+{% block title %}Review file deletion | Lexamora Studio{% endblock %}
+{% block content %}
+<h1>Review file deletion</h1>
+{% if changed %}<p role="alert">The file list changed. Review the current selection before confirming.</p>{% endif %}
+{% if criteria.scope == "dates" %}<p>Saved from {{ criteria.first }} through {{ criteria.last }} (Warsaw).</p>
+{% elif criteria.scope == "all" %}<p>Scope: all saved trend videos.</p>{% endif %}
+{% if count %}
+<p><strong>{{ count }} MP4 file{{ count|pluralize }} · {{ size|filesizeformat }}</strong></p>
+<p>Deleting these files frees server storage and keeps their links and statistics in the library.</p>
+<ul>{% for item in sample %}<li>@{{ item.clip.author }} · {{ item.clip.pk }} · {{ item.size|filesizeformat }}</li>{% endfor %}</ul>
+{% if count > 10 %}<p>Showing the first 10 of {{ count }} files.</p>{% endif %}
+<form method="post" action="{% url 'studio:trend_delete_confirm' %}">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}">
+<div class="toolbar"><a class="button secondary" href="{% url 'studio:trend_library' %}">Cancel</a>
+<button type="submit">Permanently delete {{ count }} file{{ count|pluralize }}</button></div></form>
+{% else %}<p>No saved files match this selection.</p>
+<a class="button secondary" href="{% url 'studio:trend_library' %}">Back to library</a>{% endif %}
+{% endblock %}

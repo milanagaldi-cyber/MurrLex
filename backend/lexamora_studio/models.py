@@ -1117,8 +1117,10 @@ class TrendVideo(models.Model):
     caption = models.TextField(blank=True)
     metrics = models.JSONField(default=dict)
     status = models.CharField(max_length=10, db_index=True, default="queued", choices=[
-        ("queued", "Queued"), ("working", "Downloading"), ("ready", "Ready"), ("failed", "Failed")])
+        ("queued", "Queued"), ("working", "Downloading"), ("ready", "Ready"), ("failed", "Failed"),
+        ("deleting", "Deleting file"), ("removed", "File deleted"), ("del_error", "Deletion failed")])
     started = models.DateTimeField(null=True)
+    downloaded_at = models.DateTimeField(null=True)
     claim = models.CharField(max_length=32, blank=True)
     error = models.CharField(max_length=180, blank=True)
     file = models.FileField(storage=private_storage, blank=True, upload_to="trend-library/")
@@ -1127,5 +1129,6 @@ class TrendVideo(models.Model):
 class TrendDownloadSchedule(models.Model):
     # One row for all workers; starts contains at most one rolling day's attempts.
     starts = models.JSONField(default=list)
+    window_limit = models.PositiveSmallIntegerField(null=True)
     sequence = models.PositiveBigIntegerField(default=0)
     next_start = models.DateTimeField(null=True)

@@ -1,4 +1,5 @@
 {% extends "studio/base.html" %}
+{% load tz %}
 {% block title %}Trend video library | Lexamora Studio{% endblock %}
 {% block extra_head %}
 <style>
@@ -17,15 +18,28 @@
 <form class="trend-upload" method="post" enctype="multipart/form-data" action="{% url 'studio:trend_upload' %}">{% csrf_token %}
 <label for="trend-xlsx">TikTok links (.xlsx)</label><input id="trend-xlsx" name="workbook" type="file" accept=".xlsx" required><button>Import and queue</button></form>
 {% if clips %}
+<details><summary>Delete server files</summary>
+<form class="trend-toolbar" method="post" action="{% url 'studio:trend_delete_review' %}">{% csrf_token %}
+<label>Saved from (Warsaw) <input name="first" type="date" required></label>
+<label>Through <input name="last" type="date" required></label>
+<button type="submit" class="secondary" name="scope" value="dates">Review date range</button></form>
+<form class="trend-toolbar" method="post" action="{% url 'studio:trend_delete_review' %}">{% csrf_token %}
+<button type="submit" class="secondary" name="scope" value="all">Review all saved files</button></form></details>
+<form id="delete-one-file" method="post" action="{% url 'studio:trend_delete_review' %}">{% csrf_token %}
+<input type="hidden" name="scope" value="one"></form>
+<form id="delete-selected-form" method="post" action="{% url 'studio:trend_delete_review' %}">{% csrf_token %}
+<input type="hidden" name="scope" value="selected"><input type="hidden" name="ids" id="delete-ids"></form>
 <form method="post" id="clip-form" action="{% url 'studio:trend_archive' %}">{% csrf_token %}
 <div class="trend-toolbar"><label><input id="select-ready" type="checkbox"> Select all ready</label>
 <button id="zip-selected" disabled>Download selected ZIP</button><button class="secondary" id="retry-selected" formaction="{% url 'studio:trend_retry' %}" disabled>Retry selected failures</button>
+<button class="secondary" id="delete-selected" form="delete-selected-form" disabled>Review selected for deletion</button>
 <span class="trend-count" aria-live="polite" id="selection-count"></span></div>
 <div class="trend-scroll"><table class="trend-table"><thead><tr><th scope="col">Select</th><th scope="col">Video</th><th scope="col" class="stat">Views</th><th scope="col">Status</th><th scope="col">File</th></tr></thead><tbody>
-{% for clip in clips %}<tr><td><input type="checkbox" name="clips" value="{{ clip.pk }}" aria-label="Select {{ clip.author }} {{ clip.pk }}" data-state="{{ clip.status }}" {% if clip.status != 'ready' and clip.status != 'failed' %}disabled{% endif %}></td>
+{% for clip in clips %}<tr><td><input type="checkbox" name="clips" value="{{ clip.pk }}" aria-label="Select {{ clip.author }} {{ clip.pk }}" data-state="{{ clip.status }}" {% if clip.status != 'ready' and clip.status != 'failed' and clip.status != 'del_error' %}disabled{% endif %}></td>
 <td><a href="https://www.tiktok.com/@{{ clip.author }}/video/{{ clip.pk }}" target="_blank" rel="noopener noreferrer">@{{ clip.author }}</a><small>{{ clip.caption|truncatechars:105 }}</small></td>
-<td class="stat count">{{ clip.metrics.views|default_if_none:"" }}</td><td>{{ clip.get_status_display }}{% if clip.error %}<small>{{ clip.error }}</small>{% endif %}</td>
-<td>{% if clip.status == 'ready' %}<a class="play-clip" href="{% url 'studio:trend_media' clip.pk %}" data-name="@{{ clip.author }}">Preview</a> · <a href="{% url 'studio:trend_media' clip.pk %}?download=1">MP4</a>{% endif %}</td></tr>{% endfor %}
+<td class="stat count">{{ clip.metrics.views|default_if_none:"" }}</td><td>{{ clip.get_status_display }}{% if clip.downloaded_at %}<small>Saved {{ clip.downloaded_at|timezone:"Europe/Warsaw"|date:"d.m.Y H:i" }}</small>{% endif %}{% if clip.error %}<small>{{ clip.error }}</small>{% endif %}</td>
+<td>{% if clip.status == 'ready' %}<a class="play-clip" href="{% url 'studio:trend_media' clip.pk %}" data-name="@{{ clip.author }}">Preview</a> · <a href="{% url 'studio:trend_media' clip.pk %}?download=1">MP4</a>{% endif %}
+{% if clip.status == 'ready' or clip.status == 'del_error' %}<button class="secondary" type="submit" form="delete-one-file" name="clip" value="{{ clip.pk }}">Delete file</button>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div></form>
 {% else %}<p class="empty">Import an Excel workbook to add the first videos.</p>{% endif %}
 <dialog class="trend-player" id="preview-dialog" aria-labelledby="preview-title"><h2 id="preview-title">Video preview</h2><video controls playsinline preload="none"></video><form method="dialog"><button>Close</button></form></dialog>
@@ -43,7 +57,10 @@
     const n=checked.filter(b=>b.dataset.state==='ready').length;
     all.disabled=!ready.length; all.checked=!!ready.length&&ready.length===n; all.indeterminate=n>0&&n<ready.length;
     document.querySelector('#zip-selected').disabled=!n||n!==checked.length;
-    document.querySelector('#retry-selected').disabled=!checked.length||n>0;
+    document.querySelector('#retry-selected').disabled=!checked.length||!checked.every(b=>b.dataset.state==='failed');
+    const removable=checked.length>0&&checked.every(b=>['ready','del_error'].includes(b.dataset.state));
+    document.querySelector('#delete-selected').disabled=!removable;
+    document.querySelector('#delete-ids').value=checked.map(b=>b.value).join(',');
     document.querySelector('#selection-count').textContent=ready.length+' of '+boxes.length+' ready · '+checked.length+' selected';
   }
   all.addEventListener('change',()=>{for(const box of boxes) box.checked=box.dataset.state==='ready'&&all.checked;update()});
