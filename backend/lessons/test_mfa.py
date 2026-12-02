@@ -48,8 +48,17 @@ class StaffMFAEnforcementTests(TestCase):
         admin_response = self.client.get("/admin/")
         self.assertTrue(admin_response["Location"].startswith("/accounts/2fa/totp/activate/"))
 
-        response = self.client.get(admin_response["Location"])
+        enrollment_url = admin_response["Location"]
+        response = self.client.get(enrollment_url)
+        if response.status_code == 302:
+            # Recent allauth versions require explicit password reauthentication for MFA.
+            reauth_url = response["Location"]
+            self.assertEqual(reauth_url.split("?", 1)[0], "/accounts/reauthenticate/")
+            challenge = self.client.post(reauth_url, {"password": self.password})
+            self.assertRedirects(challenge, enrollment_url, fetch_redirect_response=False)
+            response = self.client.get(enrollment_url)
         self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "mfa/totp/activate_form.html")
 
     def test_required_staff_with_totp_reaches_admin(self):
         TOTP.activate(self.staff, "JBSWY3DPEHPK3PXP")
