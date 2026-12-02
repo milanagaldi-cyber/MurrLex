@@ -1,7 +1,12 @@
 {% extends "apps/base.html" %}
 {% block title %}MurrLex Apps{% endblock %}
 {% block app_content %}
-<section class="panel"><h1>MurrLex Apps</h1><p>Learn, create, edit, translate, listen, recognize, and synchronize from the browser.</p></section>
+<section class="panel"><h1>MurrLex Apps</h1><p>Learn, create, edit, translate, listen, recognize, and synchronize from the browser.</p>
+  {% url 'lessons:voicechange_console' as voicechange_url %}
+  {% if voicechange_url %}
+    <article class="card"><h2>VoiceChange</h2><p>Convert voice recordings using available server-side voice profiles.</p><a class="button" href="{{ voicechange_url }}">Open</a></article>
+  {% endif %}
+</section>
 <section class="grid" style="margin-top:18px;">
   <article class="card"><h2>Lexamora Studio</h2><p>Create and edit production projects, scenes, characters, images, prompts, and Master Documents.</p><a class="button" href="{% url 'studio:dashboard' %}">Open Studio</a></article>
 
