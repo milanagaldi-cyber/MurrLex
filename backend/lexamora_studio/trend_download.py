@@ -1,25 +1,53 @@
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
-import uuid
 from datetime import timedelta
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from django.conf import settings
-from django.db import close_old_connections
-from django.db.models import Q
+from django.db import close_old_connections, transaction
 from django.utils import timezone
 
 from .models import TrendVideo
 from .trend_library import POST
+from .trend_schedule import pause_until, reserve_clip
 
 MAX_FILE = 96 * 1024**2
 
 
-def _run(args, directory, identity, timeout):
+class ProviderRateLimit(ValueError):
+    def __init__(self, until):
+        super().__init__("TikTok rate limited this request. The queue is paused.")
+        self.until = until
+
+
+def _provider_error(tail):
+    if re.search(r"\bhttp(?: error)?\s*[:=]?\s*429\b|too many requests|rate[ -]limit", tail, re.I):
+        now = timezone.now()
+        until = now + timedelta(days=1)
+        header = re.search(r"retry-after\s*:\s*([^\r\n]+)", tail, re.I)
+        if header:
+            value = header.group(1).strip()
+            try:
+                retry = now + timedelta(seconds=int(value)) if value.isdecimal() else parsedate_to_datetime(value)
+                if retry.tzinfo is not None:
+                    until = max(until, retry)
+            except (TypeError, ValueError, OverflowError):
+                pass
+        return ProviderRateLimit(until)
+    if re.search(r"\bhttp(?: error)?\s*[:=]?\s*403\b|forbidden|blocked|captcha|challenge", tail, re.I):
+        return ValueError("TikTok restricted this request.")
+    if any(word in tail.lower() for word in ("private", "unavailable", "not available", "not found", "login", "log in")):
+        return ValueError("This video is unavailable to a guest.")
+    return ValueError("The provider could not deliver a source video.")
+
+
+def _run(args, directory, identity, timeout, *, provider=False):
     env = {"PATH": os.defpath, "HOME": str(directory), "TMPDIR": str(directory),
            "PYTHONNOUSERSITE": "1", "LANG": "C.UTF-8"}
     if os.name == "nt":
@@ -41,12 +69,9 @@ def _run(args, directory, identity, timeout):
         if process.returncode:
             logs.seek(0, 2)
             logs.seek(max(0, logs.tell()-4000))
-            tail = logs.read().decode("utf-8", "replace").lower()
-            if any(word in tail for word in ("403", "429", "blocked", "captcha", "challenge", "rate limit")):
-                raise ValueError("TikTok restricted this request.")
-            if any(word in tail for word in ("private", "unavailable", "not available", "not found", "login", "log in")):
-                raise ValueError("This video is unavailable to a guest.")
-            raise ValueError("The provider or media conversion could not deliver a playable MP4.")
+            if provider:
+                raise _provider_error(logs.read().decode("utf-8", "replace"))
+            raise ValueError("FFmpeg could not convert the source to a playable MP4.")
 
 
 def fetch_clip(clip, token):
@@ -69,9 +94,9 @@ def fetch_clip(clip, token):
             identity = dict(user=account.pw_uid, group=account.pw_gid, extra_groups=[])
         _run([sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-plugin-dirs",
               "--no-cache-dir", "--no-playlist", "--no-progress", "--no-colors",
-              "--max-filesize", str(MAX_FILE), "--socket-timeout", "18", "--retries", "1",
-              "--fragment-retries", "1", "-f", "b[ext=mp4][vcodec^=avc]/b[ext=mp4]",
-              "-o", "source.mp4", "--", url], directory, identity, 100)
+              "--max-filesize", str(MAX_FILE), "--socket-timeout", "18", "--retries", "0", "--extractor-retries", "0",
+              "--fragment-retries", "0", "-f", "b[ext=mp4][vcodec^=avc]/b[ext=mp4]",
+              "-o", "source.mp4", "--", url], directory, identity, 100, provider=True)
         source = directory / "source.mp4"
         if not source.is_file() or source.stat().st_size not in range(1, MAX_FILE+1):
             raise ValueError("No MP4 within the file size limit.")
@@ -97,21 +122,20 @@ def fetch_clip(clip, token):
 def process_next():
     close_old_connections()
     try:
-        now = timezone.now()
-        available = Q(status="queued") | Q(status="working", started__lt=now-timedelta(minutes=10))
-        key = TrendVideo.objects.filter(available).order_by("id_order").values_list("pk",flat=True).first()
-        if not key:
+        reservation = reserve_clip(timezone.now())
+        if reservation is None:
             return False
-        token = uuid.uuid4().hex
-        if not TrendVideo.objects.filter(available, pk=key).update(status="working", started=now, claim=token, error=""):
-            return True
+        key, token = reservation
         clip = TrendVideo.objects.get(pk=key)
         owned = TrendVideo.objects.filter(pk=key, claim=token, status="working")
         try:
             filename = fetch_clip(clip, token)
         except (ValueError, OSError) as exc:
             reason = str(exc) if isinstance(exc, ValueError) else "Server storage or download tool is unavailable."
-            owned.update(status="failed", error=reason, claim="")
+            with transaction.atomic():
+                if isinstance(exc, ProviderRateLimit):
+                    pause_until(exc.until)
+                owned.update(status="failed", error=reason, claim="")
         else:
             if not owned.update(status="ready", file=filename, error="", claim=""):
                 (Path(settings.STUDIO_PRIVATE_MEDIA_ROOT) / filename).unlink(missing_ok=True)

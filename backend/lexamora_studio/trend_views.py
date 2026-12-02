@@ -13,6 +13,7 @@ from openpyxl.utils.exceptions import InvalidFileException
 from .api import _asset_file_response
 from .models import TrendVideo
 from .trend_library import MAX_ROWS, import_excel
+from .trend_schedule import schedule_summary
 
 
 def library_access(view):
@@ -28,7 +29,7 @@ def library_access(view):
 @require_GET
 def library(request):
     return render(request, "studio/trend_library.html",
-                  {"clips": TrendVideo.objects.order_by("id_order", "pk")})
+                  {"clips": TrendVideo.objects.order_by("id_order", "pk"), "schedule": schedule_summary()})
 
 
 @library_access

@@ -1122,3 +1122,10 @@ class TrendVideo(models.Model):
     claim = models.CharField(max_length=32, blank=True)
     error = models.CharField(max_length=180, blank=True)
     file = models.FileField(storage=private_storage, blank=True, upload_to="trend-library/")
+
+
+class TrendDownloadSchedule(models.Model):
+    # One row for all workers; starts contains at most one rolling day's attempts.
+    starts = models.JSONField(default=list)
+    sequence = models.PositiveBigIntegerField(default=0)
+    next_start = models.DateTimeField(null=True)

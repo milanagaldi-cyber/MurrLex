@@ -78,8 +78,8 @@ class Command(BaseCommand):
                     total, existing = seed_pilot()
                     log.info("Trend video pilot: %s source rows, %s already present", total, existing)
                     seeded = True
-                busy = process_next()
-                time.sleep(2 if busy else 10)
+                process_next()
+                time.sleep(10)
             except Exception:
                 log.exception("Trend library worker could not finish this cycle")
                 close_old_connections()

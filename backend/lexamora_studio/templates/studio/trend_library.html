@@ -12,6 +12,8 @@
 {% endblock %}
 {% block content %}
 <div class="toolbar"><h1>Trend video library</h1><a class="button secondary" href="{% url 'studio:trend_library' %}">Refresh status</a></div>
+<p class="trend-count">24-hour download quota used: {{ schedule.used }} / {{ schedule.limit }}.
+{% if schedule.next_start %}Next attempt no earlier than {{ schedule.next_start }} (Warsaw).{% endif %}</p>
 <form class="trend-upload" method="post" enctype="multipart/form-data" action="{% url 'studio:trend_upload' %}">{% csrf_token %}
 <label for="trend-xlsx">TikTok links (.xlsx)</label><input id="trend-xlsx" name="workbook" type="file" accept=".xlsx" required><button>Import and queue</button></form>
 {% if clips %}
